@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>SPE Expert Control</title>
+<style>
+:root { --copper:#c9a084; --orange:#e2892b; --btn:#a98572; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; background:#050506; overflow:hidden;
+  font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;
+  user-select:none; -webkit-user-select:none; cursor:default; }
+
+/* ---------- barra di connessione ---------- */
+#bar { position:absolute; top:0; left:0; right:0; height:38px; display:flex; align-items:center;
+  gap:8px; padding:0 12px; background:#1c1c20; border-bottom:1px solid #000; color:#b9b9c0; font-size:12px; }
+#bar select, #bar button { font:inherit; color:#e6e6ea; background:#2c2c33; border:1px solid #44444d;
+  border-radius:5px; padding:4px 8px; height:26px; }
+#bar [hidden] { display:none; }
+#bar button:hover { background:#3a3a44; }
+#bar button.on { background:#2f6b3a; border-color:#3f8a4c; }
+#bar label { opacity:.75; }
+#msg { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:45%; }
+#dot { width:9px; height:9px; border-radius:50%; background:#555; flex:none; }
+#dot.ok { background:#58e04a; box-shadow:0 0 6px #58e04a; }
+#dot.wait { background:#e0b23a; }
+
+/* ---------- pannello frontale ---------- */
+#wrap { position:absolute; top:38px; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; }
+#stage { width:1260px; height:480px; flex:none; transform-origin:center center;
+  background:linear-gradient(#1b1b1e,#131315 70%,#0d0d0f); display:grid;
+  grid-template-columns:205px 1fr 205px; grid-template-rows:1fr 74px; }
+.side { display:flex; flex-direction:column; justify-content:center; padding:0 14px; }
+.keys { border:3px solid var(--orange); border-radius:14px; padding:12px 10px;
+  display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.k { height:40px; border:2px solid var(--btn); border-radius:7px; background:#19191c; color:var(--copper);
+  font:700 13px/1 Arial,Helvetica,sans-serif; letter-spacing:.3px; display:flex; align-items:center;
+  justify-content:center; position:relative; overflow:hidden; }
+.k:hover { background:#232327; }
+.k:active, .k.down { background:#3a2d24; transform:translateY(1px); }
+.k.wide { grid-column:1 / span 2; }
+.k.off { border-color:#a8483e; color:#e08a7d; }
+.k .hold { position:absolute; left:0; bottom:0; height:4px; width:0; background:#e0503e; }
+.k.holding .hold { width:100%; transition:width .9s linear; }
+.leds { grid-column:1 / span 2; display:flex; justify-content:space-between; padding:4px 6px 0; }
+.led { display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--copper);
+  font:700 9px Arial,sans-serif; }
+.led i { width:18px; height:7px; border-radius:2px; background:#2a2a2a; display:block; }
+.led.g.lit i { background:#9dff3c; box-shadow:0 0 8px #9dff3c; }
+.led.y.lit i { background:#ffd23c; box-shadow:0 0 8px #ffd23c; }
+.led.r.lit i { background:#ff4a3c; box-shadow:0 0 8px #ff4a3c; }
+
+#center { display:flex; flex-direction:column; justify-content:center; padding:0 4px; }
+.legend { display:flex; justify-content:space-between; align-items:baseline; color:var(--copper);
+  font:italic 700 25px/1 Arial,Helvetica,sans-serif; padding:0 18px; height:42px; }
+.legend .mid { font-family:"Times New Roman",Times,serif; letter-spacing:3px; font-size:27px; opacity:.85; }
+.legend.bottom { align-items:flex-end; height:44px; }
+#lcdframe { border:3px solid var(--orange); border-radius:16px; padding:18px 22px; margin:10px 0; background:#0c0c0e; }
+#lcd { display:block; width:100%; border-radius:3px; background:#20262b; }
+#grille { grid-column:1 / span 3; border-top:2px solid #060607;
+  background:radial-gradient(circle at 50% 50%, #000 0 5.2px, #2a2a2d 5.6px 6.4px, transparent 7px) 0 0 / 19px 19px,
+             radial-gradient(circle at 50% 50%, #000 0 5.2px, #2a2a2d 5.6px 6.4px, transparent 7px) 9.5px 9.5px / 19px 19px,
+             #19191b; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="dot"></span>
+  <label>Porta</label><select id="port"></select>
+  <button id="refresh" title="Aggiorna elenco porte">↻</button>
+  <label>Baud</label>
+  <select id="baud"><option>115200</option><option>57600</option><option>38400</option><option>19200</option><option>9600</option></select>
+  <button id="connect">Connetti</button>
+  <button id="demo" hidden title="Simulatore: nessun comando viene inviato all'amplificatore">Demo</button>
+  
+  <select id="catsel" hidden><option>ICOM</option><option>YAESU</option><option>KENWD</option><option>TEN-T</option><option>FLEX</option><option>ELECR</option><option>NONE</option></select>
+  <span id="msg">Non connesso</span>
+</div>
+
+<div id="wrap"><div id="stage">
+  <div class="side">
+    <div class="keys">
+      <div class="k" data-key="1">INPUT</div><div class="k" data-key="4">ANT</div>
+      <div class="k" data-key="2">◄ BAND</div><div class="k" data-key="3">BAND ►</div>
+      <div class="k" data-key="5">L −</div><div class="k" data-key="6">L +</div>
+      <div class="k" data-key="7">C −</div><div class="k" data-key="8">C +</div>
+      <div class="k wide" data-key="9">TUNE</div>
+    </div>
+  </div>
+
+  <div id="center">
+    <div class="legend"><span id="model">Expert 1.5K - FA</span><span class="mid" id="taurus">TAURUS</span><span>Dual LDMOS</span></div>
+    <div id="lcdframe"><canvas id="lcd" width="1488" height="420"></canvas></div>
+    <div class="legend bottom"><span>1.8 - 50 MHz</span><span>Solid State</span><span>Linear Amplifier</span></div>
+  </div>
+
+  <div class="side">
+    <div class="keys">
+      <div class="k" data-key="15">◄ ▲</div><div class="k" data-key="16">► ▼</div>
+      <div class="k" data-key="14">CAT</div><div class="k" data-key="17">SET</div>
+      <div class="k" data-key="12">DISPLAY</div><div class="k" data-key="11">POWER</div>
+      <div class="k wide" data-key="13">OPERATE</div>
+      <div class="leds">
+        <div class="led g" id="ledOn"><span>ON</span><i></i></div>
+        <div class="led y" id="ledOp"><span>OP</span><i></i></div>
+        <div class="led r" id="ledTx"><span>TX</span><i></i></div>
+        <div class="led y" id="ledTu"><span>TUNE</span><i></i></div>
+        <div class="led g" id="ledSet"><span>SET</span><i></i></div>
+        <div class="led r" id="ledAl"><span>AL</span><i></i></div>
+      </div>
+      <div class="k" id="pwrOn" title="Accensione tramite linee DTR/RTS">ON</div>
+      <div class="k off" id="pwrOff" title="Tieni premuto 1 secondo per spegnere">OFF<span class="hold"></span></div>
+    </div>
+  </div>
+  <div id="grille"></div>
+</div></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   SPE Expert 1.3K-FA / 1.5K-FA / 2K-FA  -  protocollo "Application
+   Programmer's Guide" rev 1.1:  host -> amp  55 55 55 CNT DATA CHK
+                                 amp -> host  AA AA AA CNT DATA CHK
+   ===================================================================== */
+const KEY_OFF = 0x0A, RCU_ON = 0x80, RCU_OFF = 0x81, CMD_STATUS = 0x90;
+const BANDS = ["160m","80m","60m","40m","30m","20m","17m","15m","12m","10m","6m","4m"];
+const WARN = { M:"ALARM AMPLIFIER", A:"NO SELECTED ANTENNA", S:"SWR ANTENNA", B:"NO VALID BAND",
+  P:"POWER LIMIT EXCEEDED", O:"OVERHEATING", Y:"ATU NOT AVAILABLE", W:"TUNING WITH NO POWER",
+  K:"ATU BYPASSED", R:"POWER SWITCH HELD BY REMOTE", T:"COMBINER OVERHEATING", C:"COMBINER FAULT" };
+const ALARM = { S:"SWR EXCEEDING LIMITS", A:"AMPLIFIER PROTECTION", D:"INPUT OVERDRIVING",
+  H:"EXCESS OVERHEATING", C:"COMBINER FAULT" };
+const MODEL = { "13K":"Expert 1.3K - FA", "15K":"Expert 1.5K - FA", "15T":"Expert 1.5K - FA", "20K":"Expert 2K - FA" };
+
+const $ = id => document.getElementById(id);
+const pkt = code => new Uint8Array([0x55,0x55,0x55,0x01,code,code]);
+
+/* ---------------- stato ---------------- */
+const st = { link:"off", id:"15T", op:false, tx:false, bank:"A", input:"1", band:3, ant:"2", atu:"a",
+  level:"L", pout:0, swrAtu:0, swrAnt:0, vpa:0, ipa:0, temp:0, warn:"N", alarm:"N", raw:"" };
+let lastStatusAt = 0, chkErrors = 0;
+/* specchio del display: griglia 40x8 di codici carattere, maschera inverse per colonna, byte dei LED */
+const lcd = { at:0, led:0xF8, grid:new Uint8Array(320), inv:new Uint8Array(40) };
+const mirrorOn = () => lcd.at && Date.now() - lcd.at < 2500;
+
+/* ---------------- parser dei pacchetti in arrivo ---------------- */
+let rx = [];
+function feed(bytes) { for (const b of bytes) rx.push(b); parse(); }
+function parse() {
+  for (;;) {
+    let i = 0;
+    while (i + 2 < rx.length && !(rx[i] === 0xAA && rx[i+1] === 0xAA && rx[i+2] === 0xAA)) i++;
+    if (i + 2 >= rx.length) { if (rx.length > 2) rx = rx.slice(rx.length - 2); return; }
+    if (i) rx.splice(0, i);
+    if (rx.length < 4) return;
+    if (rx[3] === 0xAA) { rx.shift(); continue; }
+    const cnt = rx[3];
+    if (cnt === 0x43) {                              // stringa di stato (67 caratteri)
+      if (rx.length < 4 + 67 + 2) return;
+      const data = rx.slice(4, 71);
+      let sum = 0; for (const b of data) sum += b;
+      const chkOk = (sum & 255) === rx[71] && (sum >> 8) === rx[72];
+      rx.splice(0, 73);
+      const s = String.fromCharCode(...data);
+      if (onStatus(s) && !chkOk) chkErrors++;
+    } else if (cnt === 0x6A) {                       // copia del display (modo RCU), 367 byte
+      if (rx.length < 4 + 367) return;
+      const d = rx.slice(4, 371);
+      let sum = 0; for (let k = 3; k < 365; k++) sum += d[k];
+      if ((sum & 0xFFFF) === (d[365] | d[366] << 8)) { rx.splice(0, 371); onLcd(d); }
+      else rx.splice(0, 3);
+    } else if (cnt >= 1 && cnt <= 8) {               // ACK di un tasto
+      if (rx.length < 4 + cnt + 1) return;
+      rx.splice(0, 5 + cnt);
+    } else {
+      rx.splice(0, 3);                               // pacchetto sconosciuto: risincronizza
+    }
+  }
+}
+function onLcd(d) {
+  lcd.led = d[4];
+  for (let i = 0; i < 320; i++) lcd.grid[i] = d[5 + i];
+  for (let i = 0; i < 40; i++) lcd.inv[i] = d[325 + i];
+  lcd.at = Date.now();
+  if (st.link === "wait") { st.link = "on"; lastStatusAt = Date.now(); }
+  refresh();
+}
+function onStatus(s) {
+  const f = s.split(",").map(x => x.trim());
+  if (f.length < 20 || f[0] !== "" || !/^[SO]$/.test(f[2]) || !/^[RT]$/.test(f[3])) return false;
+  st.raw = s;
+  st.id = f[1]; st.op = f[2] === "O"; st.tx = f[3] === "T"; st.bank = f[4]; st.input = f[5];
+  st.band = parseInt(f[6], 10) || 0;
+  st.ant = f[7].charAt(0); st.atu = f[7].charAt(1);
+  st.level = f[9];
+  st.pout = parseInt(f[10], 10) || 0;
+  st.swrAtu = parseFloat(f[11]) || 0; st.swrAnt = parseFloat(f[12]) || 0;
+  st.vpa = parseFloat(f[13]) || 0;   st.ipa = parseFloat(f[14]) || 0;
+  st.temp = parseInt(f[15], 10) || 0;
+  st.warn = f[18] || "N"; st.alarm = f[19] || "N";
+  st.link = "on"; lastStatusAt = Date.now();
+  refresh();
+  return true;
+}
+
+/* ---------------- trasporti ---------------- */
+const b64ToBytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const bytesToB64 = u => btoa(String.fromCharCode(...u));
+const hasNative = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.spe);
+const hasWebSerial = !hasNative && "serial" in navigator;
+
+/* 1) app nativa macOS: la parte Swift fa solo da tubo di byte */
+const Native = {
+  post(m) { window.webkit.messageHandlers.spe.postMessage(m); },
+  list() { this.post({ cmd:"list" }); },
+  open(path, baud) { this.post({ cmd:"open", path, baud }); },
+  close() { this.post({ cmd:"close" }); },
+  write(u) { this.post({ cmd:"write", b64:bytesToB64(u) }); },
+  lines(dtr, rts) { this.post({ cmd:"lines", dtr, rts }); }
+};
+window.speNative = { emit(e) {
+  if (e.ev === "ports") fillPorts(e.ports);
+  else if (e.ev === "open") { if (e.ok) linkUp(); else linkDown("Errore apertura porta: " + e.error); }
+  else if (e.ev === "data") feed(b64ToBytes(e.b64));
+  else if (e.ev === "closed") linkDown(e.reason || "Porta chiusa");
+} };
+
+/* 2) Chrome / Edge: Web Serial (stesso file aperto nel browser) */
+const Web = {
+  port:null, reader:null,
+  list() { fillPorts(["(scegli alla connessione)"]); },
+  async open(_, baud) {
+    try {
+      this.port = await navigator.serial.requestPort();
+      await this.port.open({ baudRate:baud, dataBits:8, stopBits:1, parity:"none", flowControl:"none" });
+      await this.port.setSignals({ dataTerminalReady:false, requestToSend:false });
+      linkUp(); this.readLoop();
+    } catch (err) { this.port = null; linkDown("Errore: " + err.message); }
+  },
+  async readLoop() {
+    try {
+      this.reader = this.port.readable.getReader();
+      for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) feed(value); }
+    } catch (err) { if (transport === Web && st.link !== "off") { this.close(); linkDown("Porta scollegata"); } }
+  },
+  async close() {
+    const p = this.port; this.port = null;
+    try { if (this.reader) await this.reader.cancel(); } catch (e) {}
+    try { if (this.reader) this.reader.releaseLock(); } catch (e) {}
+    this.reader = null;
+    try { if (p) await p.close(); } catch (e) {}
+  },
+  async write(u) { if (!this.port || !this.port.writable) return;
+    const w = this.port.writable.getWriter(); try { await w.write(u); } finally { w.releaseLock(); } },
+  async lines(dtr, rts) { try { if (this.port) await this.port.setSignals({ dataTerminalReady:dtr, requestToSend:rts }); } catch (e) {} }
+};
+
+/* 3) simulatore: genera veri pacchetti del protocollo (stato + copia display) */
+const enc = str => Array.from(str, ch => ch === "°" ? 0xAA : ch === "|" ? 0x8F : ch.charCodeAt(0) - 32);
+const RULER = [0x81,0x82,0x82,0x82,0x82,0x83,0x82,0x82,0x82,0x82,0x83,0x82,0x82,0x82,0x82,0x83,0x82,0x82,0x82,0x82,0x84];
+/* due schermate reali catturate da un 1.5K-FA (fixture di test del progetto MacExpert, licenza MIT, (c) VU2CPL) */
+const FX_SETUP = "AZX+AdiNjY2NjY0AMyU0NTAALzA0KS8uMwBWUw4AKS4wNTQAEQCNjY2NjY2NACMvLiYpJwAAAAAAAAAAJCkzMCwhOQAAAAAAAAAhLCEyLTMALC8nAAAhLjQlLi4hAAAAAAAAACIlJTAAAAAAL04AAAAANDUuACEuNAAAAAAAIyE0AAAAAAAAAAAAAAAzNCEyNAAAADNUQlkAADI4AAAhLjQAAAAAAC0hLjUhLAA0NS4lAAAANCUtMA8mIS4zAAAAAAAlOCk0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACNjY2NjY2NjQAzJTQAIS40JS4uITMAVlMOACIhLiQzAI2NjY2NjY2NADuZmj07m5w9GjMlLCUjNAAAAAAAAAAAAAA7MyU0PRojLy4mKTItAAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB6LQ==";
+const FX_LOGO = "AZX+AfiwsbKzs7OztLWztrezuLm6s7OzuJ+fn5+fn5+fn5+fn5+fn5+fn5+iu7y9vr6+v8DBwsPBwsTFwsLCwsYAAAAlODAlMjQAEQ4VKw0mIQAAocfIycnJycrGwsvMws3Oz8/Pz9DCAAAAM09MSUQAM1RBVEUAAAAAAKHR0tLS0tPUwtXW0tfY2dLS0trbwgAAACZVTExZACFVVE9NQVRJQwCh3L6+vr6+3d7fvr6+vr6+ADNUQU5EQlkAoKCgoKCgoKCgoKCgoKCgo42NjY6NjY2Njo2NjY6NjY2OjY2NjY2OjY2NjY2OjY2NjY2OjY2NjY0pLgCPIiEuJI8hLjSPIi4rjwAjITQAjwAvNTQAjwAzNzIAjwA0JS0wABEAjwAREk2PABIAjwAhAI8mLCU4AI8ALC83AI8NDQ4NDY8AExKqIwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASkg==";
+const Demo = {
+  s:null, t0:0, on:true,
+  list() {}, open() { this.reset(); linkUp(); }, close() {},
+  reset() { this.s = { op:false, bank:"A", input:1, band:3, ant:2, level:"L", temp:24, screen:"main", cur:0 }; this.t0 = Date.now(); this.on = true; },
+  lines() { this.on = true; },
+  write(u) {
+    if (u.length < 6 || u[0] !== 0x55) return;
+    const c = u[4], s = this.s;
+    if (!this.on) return;
+    if (c === CMD_STATUS) { feed(this.frame()); return; }
+    if (c === 0x80) { feed(this.lcdFrame()); return; }
+    if (c === 0x81) return;
+    if (c === 1) s.input = s.input === 1 ? 2 : 1;
+    else if (c === 2) s.band = (s.band + 10) % 11;
+    else if (c === 3) s.band = (s.band + 1) % 11;
+    else if (c === 4) s.ant = s.ant % 4 + 1;
+    else if (c === 11) s.level = { L:"M", M:"H", H:"L" }[s.level];
+    else if (c === 12 && s.screen !== "setup") s.screen = s.screen === "main" ? "logo" : "main";
+    else if (c === 13) { s.op = !s.op; this.t0 = Date.now(); }
+    else if (c === 17) s.screen = s.screen === "setup" ? "main" : "setup";
+    else if (c === 15 && s.screen === "setup") s.cur = (s.cur + 11) % 12;
+    else if (c === 16 && s.screen === "setup") s.cur = (s.cur + 1) % 12;
+    else if (c === KEY_OFF) this.on = false;
+    feed([0xAA,0xAA,0xAA,0x01,c,c]);
+  },
+  now() {
+    const s = this.s, ph = ((Date.now() - this.t0) / 1000) % 7;
+    const tx = s.op && ph > 2.5 && ph < 6;
+    let p = 0, i = 0, sw = 0, v = 0;
+    if (tx) {
+      const env = 0.72 + 0.28 * Math.abs(Math.sin(Date.now() / 140)) * (0.6 + 0.4 * Math.random());
+      p = Math.round({ L:480, M:950, H:1480 }[s.level] * env);
+      i = p / 34 + 2; sw = 1.18 + Math.random() * 0.04; s.temp = Math.min(58, s.temp + 0.03);
+    } else s.temp = Math.max(24, s.temp - 0.01);
+    if (s.op) v = s.level === "H" ? 48 : s.level === "M" ? 40 : 30;
+    return { tx, p, i, sw, v };
+  },
+  frame() {
+    const s = this.s, n = this.now();
+    const pad = (x, k) => String(x).padStart(k, " ");
+    const str = ["", "15T", s.op ? "O" : "S", n.tx ? "T" : "R", s.bank, s.input, String(s.band).padStart(2, "0"),
+      s.ant + "a", "0r", s.level, String(n.p).padStart(4, "0"), pad(n.sw.toFixed(2), 5), pad(n.sw.toFixed(2), 5),
+      pad(n.v.toFixed(1), 4), pad(n.i.toFixed(1), 4), pad(Math.round(s.temp), 3), "  0", "  0", "N", "N", ""].join(",");
+    const d = Array.from(str, ch => ch.charCodeAt(0));
+    let sum = 0; for (const b of d) sum += b;
+    return [0xAA,0xAA,0xAA,d.length, ...d, sum & 255, sum >> 8, 13, 10];
+  },
+  lcdFrame() {
+    const s = this.s, n = this.now();
+    let d;
+    if (s.screen === "setup") {
+      d = Array.from(b64ToBytes(FX_SETUP));
+      for (let c = 0; c < 40; c++) d[325 + c] = 0;
+      const g = [[0,12],[13,29],[30,39]][Math.floor(s.cur / 4)];
+      for (let c = g[0]; c <= g[1]; c++) d[325 + c] = 1 << (1 + s.cur % 4);
+    } else {
+      d = s.screen === "logo" ? Array.from(b64ToBytes(FX_LOGO)) : new Array(367).fill(0);
+      const put = (r, c, codes) => codes.forEach((v, k) => { d[5 + r * 40 + c + k] = v; });
+      if (s.screen === "main") {
+        const pmax = { L:500, M:1000, H:2000 }[s.level];
+        const scale = (r, max, fmt) => { for (let q = 0; q <= 4; q++) { const t = fmt(max * q / 4); put(r, 7 + q * 5 - Math.floor(t.length / 2), enc(t)); } };
+        scale(0, pmax, v => String(v));
+        put(1, 0, enc("PA OUT")); put(1, 7, RULER); put(1, 28, enc((n.p + " W pep").padStart(12)));
+        scale(2, 50, v => Number.isInteger(v) ? String(v) : v.toFixed(1));
+        put(3, 0, enc("I PA")); put(3, 7, RULER); put(3, 28, enc((n.i.toFixed(1) + " A").padStart(8)));
+        put(5, 0, Array.from({ length:40 }, (_, c) => [3,8,12,16,22,28,34].includes(c) ? 0x8E : 0x8D));
+        put(6, 0, enc("IN |BAND|ANT|BNK| CAT | OUT | SWR | TEMP"));
+      }
+      put(7, 0, enc(` ${s.input} |${BANDS[s.band].padStart(4)}| ${s.ant} | ${s.bank} |${$("catsel").value.padEnd(5).slice(0, 5)}|` +
+        `${{ L:" LOW ", M:" MID ", H:"HIGH " }[s.level]}|${n.tx ? n.sw.toFixed(2).padStart(5) : "--.--"}|${(Math.round(s.temp) + "°C").padStart(5)}`));
+    }
+    d[0] = 1; d[1] = 0x95; d[2] = 0xFE; d[3] = 1;
+    d[4] = 0xF8 & ~(s.op ? 0x10 : 0) & ~(s.screen === "setup" ? 0x20 : 0);
+    let sum = 0; for (let k = 3; k < 365; k++) sum += d[k];
+    d[365] = sum & 255; d[366] = (sum >> 8) & 255;
+    return [0xAA,0xAA,0xAA,0x6A, ...d];
+  }
+};
+
+let transport = hasNative ? Native : hasWebSerial ? Web : Demo;
+const realTransport = transport;
+
+/* ---------------- connessione ---------------- */
+function fillPorts(list) {
+  const sel = $("port"), prev = sel.value || load("port");
+  sel.innerHTML = "";
+  for (const p of list) { const o = document.createElement("option"); o.value = p; o.textContent = p.replace("/dev/", ""); sel.appendChild(o); }
+  if (!list.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "nessuna porta"; sel.appendChild(o); }
+  const pick = list.find(p => p === prev) || list.find(p => /usbserial|usbmodem|SLAB|wch/i.test(p));
+  if (pick) sel.value = pick;
+}
+function linkUp() { st.link = "wait"; rx = []; chkErrors = 0; lastStatusAt = 0; lcd.at = 0; refresh(); rcuTick(); }
+function disconnect() {
+  const t = transport;
+  t.write(pkt(RCU_OFF));                       // ferma la copia del display prima di chiudere
+  setTimeout(() => t.close(), 80);
+  linkDown("Non connesso");
+}
+/* L'amplificatore invia il display solo quando cambia: OFF e subito ON forzano una copia fresca */
+function rcuTick() {
+  if (!connected()) return;
+  transport.write(pkt(RCU_OFF));
+  setTimeout(() => { if (connected()) transport.write(pkt(RCU_ON)); }, 60);
+}
+function linkDown(reason) { st.link = "off"; st.raw = ""; refresh(); if (reason) setMsg(reason); }
+function connected() { return st.link !== "off"; }
+function send(code) { if (!connected()) return; transport.write(pkt(code)); setTimeout(rcuTick, 150); }
+function setMsg(t) { $("msg").textContent = t; }
+function load(k) { try { return localStorage.getItem("spe." + k); } catch (e) { return null; } }
+function save(k, v) { try { localStorage.setItem("spe." + k, v); } catch (e) {} }
+
+$("refresh").onclick = () => realTransport.list();
+$("connect").onclick = () => {
+  if (connected()) { disconnect(); return; }
+  transport = realTransport;
+  if (transport === Demo) { setMsg("Qui la seriale non è disponibile: usa l'app o Chrome"); return; }
+  const path = $("port").value;
+  if (transport === Native && !path) { setMsg("Nessuna porta seriale trovata"); return; }
+  save("port", path); save("baud", $("baud").value);
+  setMsg("Apertura…");
+  transport.open(path, parseInt($("baud").value, 10));
+};
+$("demo").onclick = () => {
+  if (connected()) { const wasDemo = transport === Demo; disconnect(); if (wasDemo) return; }
+  setTimeout(() => { transport = Demo; Demo.open(); }, 120);
+};
+$("catsel").onchange = () => { save("cat", $("catsel").value); refresh(); };
+
+/* interrogazione dello stato + sorveglianza */
+setInterval(rcuTick, 400);
+let pollN = 0;                                   // stato: 5 volte al secondo in TX, 1 volta a riposo
+setInterval(() => {
+  if (!connected()) return;
+  if (st.tx || st.link !== "on" || ++pollN % 5 === 0) transport.write(pkt(CMD_STATUS));
+}, 200);
+setInterval(() => {
+  if (!connected()) return;
+  if (st.link === "on" && Date.now() - Math.max(lastStatusAt, lcd.at) > 3000) st.link = "wait";
+  refresh();
+}, 500);
+
+/* ---------------- tasti ---------------- */
+document.querySelectorAll(".k[data-key]").forEach(el => {
+  el.addEventListener("click", () => send(parseInt(el.dataset.key, 10)));
+});
+(function () {            // OFF: va tenuto premuto, come protezione dai clic accidentali
+  const b = $("pwrOff"); let t = null;
+  const stop = () => { clearTimeout(t); t = null; b.classList.remove("holding"); };
+  b.addEventListener("pointerdown", () => { if (!connected()) return; b.classList.add("holding");
+    t = setTimeout(() => { stop(); send(KEY_OFF); }, 900); });
+  b.addEventListener("pointerup", stop); b.addEventListener("pointerleave", stop);
+})();
+$("pwrOn").onclick = () => {   // accensione: impulso sulla linea DTR
+  if (!connected()) return;
+  setMsg("Accensione…");                       // sequenza usata da MacExpert su 1.5K-FA
+  transport.lines(true, false); transport.lines(false, false); transport.lines(false, true);
+  setTimeout(() => { if (connected()) transport.lines(true, false); }, 1000);
+};
+
+/* =====================================================================
+   LCD 240 x 64 a matrice di punti
+   ===================================================================== */
+const FONT = ("0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649552250 0005030000 " +
+ "001C224100 0041221C00 14083E0814 08083E0808 0050300000 0808080808 0060600000 2010080402 " +
+ "3E5149453E 00427F4000 4261514946 2141454B31 1814127F10 2745454539 3C4A494930 0171090503 " +
+ "3649494936 064949291E 0036360000 0056360000 0814224100 1414141414 0041221408 0201510906 " +
+ "324979413E 7E1111117E 7F49494936 3E41414122 7F4141221C 7F49494941 7F09090901 3E4149497A " +
+ "7F0808087F 00417F4100 2040413F01 7F08142241 7F40404040 7F020C027F 7F0408107F 3E4141413E " +
+ "7F09090906 3E4151215E 7F09192946 4649494931 01017F0101 3F4040403F 1F2040201F 3F4038403F " +
+ "6314081463 0708700807 6151494543 007F414100 0204081020 0041417F00 0402010204 4040404040 " +
+ "0001020400 2054545478 7F48444438 3844444420 384444487F 3854545418 087E090102 0C5252523E " +
+ "7F08040478 00447D4000 2040443D00 7F10284400 00417F4000 7C04180478 7C08040478 3844444438 " +
+ "7C14141408 081414187C 7C08040408 4854545420 043F444020 3C4040207C 1C2040201C 3C4030403C " +
+ "4428102844 0C5050503C 4464544C44 0008364100 00007F0000 0041360800 1008081008").split(" ")
+ .map(h => [0,2,4,6,8].map(i => parseInt(h.substr(i, 2), 16)));
+const DEG = [0x00,0x06,0x09,0x09,0x06];
+const W = 240, H = 64, S = 6, MX = 4 * S, MY = 3 * S;   // MX/MY: margine attorno all'area attiva
+const fb = new Uint8Array(W * H);
+const cv = $("lcd"), ctx = cv.getContext("2d");
+
+const px = (x, y) => { if (x >= 0 && x < W && y >= 0 && y < H) fb[y * W + x] = 1; };
+const hline = (x0, x1, y) => { for (let x = x0; x <= x1; x++) px(x, y); };
+const vline = (x, y0, y1) => { for (let y = y0; y <= y1; y++) px(x, y); };
+function text(x, y, s) {
+  for (const ch of String(s)) {
+    const g = ch === "°" ? DEG : FONT[ch.charCodeAt(0) - 32] || FONT[0];
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 7; r++) if (g[c] >> r & 1) px(x + c, y + r);
+    x += 6;
+  }
+}
+const tw = s => String(s).length * 6 - 1;
+const textC = (cx, y, s) => text(Math.round(cx - tw(s) / 2), y, s);
+const textR = (xr, y, s) => text(xr - tw(s), y, s);
+
+const BX = 42, BW = 120;                       // barre: origine e lunghezza in pixel
+function meter(y, label, max, value, valueText, fmt) {
+  for (let q = 0; q <= 4; q++) {               // numeri della scala
+    const s = fmt(max * q / 4);
+    textC(BX + q * BW / 4 + (q === 0 ? 0 : 0), y, s);
+  }
+  const b = y + 8;                             // riga della barra
+  text(2, b, label);
+  for (let t = 0; t <= 20; t++) {              // tacche
+    const x = BX + t * 6;
+    if (t % 5 === 0) vline(x, b, b + 2); else px(x, b + 2);
+  }
+  hline(BX, BX + BW, b + 3); hline(BX, BX + BW, b + 6); vline(BX, b + 3, b + 6);
+  const n = Math.round(Math.max(0, Math.min(1, value / max)) * BW);
+  for (let x = BX; x <= BX + n && n > 0; x++) { px(x, b + 4); px(x, b + 5); }
+  textR(W - 3, b, valueText);
+}
+
+/* ---- copia fedele del display dell'amplificatore ---- */
+const GLYPH = {
+  0x99:[0x08,0x14,0x22,0x41,0x7F], 0x9A:[0x30,0x2C,0x23,0x2C,0x30], 0x9B:[0x03,0x0D,0x31,0x0D,0x03],
+  0x9C:[0x7F,0x41,0x22,0x14,0x08], 0x95:[0x7F,0x41,0x41,0x41,0x7F], 0x96:[0x7F,0x7F,0x7F,0x7F,0x7F],
+  0xAD:[0x7F,0x41,0x41,0x41,0x7F], 0xAE:[0x7F,0x7F,0x7F,0x7F,0x7F], 0xAA:DEG
+};
+const isLogo = v => v >= 0xB0 && v <= 0xDF;
+function drawMirror() {
+  const g = lcd.grid, at = (r, c) => (r < 0 || r > 7 || c < 0 || c > 39) ? 0 : g[r * 40 + c];
+  const dec = (r, a, b) => { let t = ""; for (let c = a; c <= b; c++) { const v = at(r, c); t += v < 0x60 ? String.fromCharCode(v + 32) : " "; } return t; };
+  let lx0 = 99, lx1 = -1, ly0 = 99;
+  for (let r = 0; r < 8; r++) {
+    // strumento a barra: sequenza di celle "righello"
+    let m0 = -1, m1 = -1;
+    for (let c = 0; c < 40; c++) { const v = at(r, c); if (v >= 0x81 && v <= 0x8C) { if (m0 < 0) m0 = c; m1 = c; } else if (m0 >= 0) break; }
+    if (m1 - m0 < 9) m0 = m1 = -1;
+    if (m0 >= 0) {
+      const b = r * 8, x0 = m0 * 6 + 2, x1 = m1 * 6 + 2;
+      for (let c = m0; c <= m1; c++) { const x = c * 6 + 2; if ((c - m0) % 5 === 0) vline(x, b, b + 2); else px(x, b + 2); }
+      hline(x0, x1, b + 3); hline(x0, x1, b + 6); vline(x0, b + 3, b + 6); vline(x0 + 1, b + 3, b + 6);
+      const val = parseFloat((dec(r, m1 + 1, 39).match(/\d+(\.\d+)?/) || [0])[0]);
+      const nums = dec(r - 1, 0, 39).match(/\d+(\.\d+)?/g), max = nums ? parseFloat(nums[nums.length - 1]) : 0;
+      const n = max > 0 ? Math.round(Math.max(0, Math.min(1, val / max)) * (x1 - x0)) : 0;
+      for (let x = x0; x <= x0 + n && n > 0; x++) { px(x, b + 4); px(x, b + 5); }
+    }
+    for (let c = 0; c < 40; c++) {
+      if (c >= m0 && c <= m1 && m0 >= 0) continue;
+      const v = at(r, c), x = c * 6, y = r * 8;
+      if (v === 0) continue;
+      if (v < 0x60 || GLYPH[v]) {
+        const gl = v < 0x60 ? FONT[v] : GLYPH[v];
+        for (let k = 0; k < 5; k++) for (let q = 0; q < 7; q++) if (gl[k] >> q & 1) px(x + k, y + q);
+      }
+      else if (v === 0x8D) hline(x, x + 5, y + 4);
+      else if (v === 0x8E) { hline(x, x + 5, y + 4); vline(x + 2, y + 4, y + 7); }
+      else if (v === 0x8F) vline(x + 2, y, y + 7);
+      else if (v === 0x9F) hline(x, x + 5, y + 2);                      // cornice del riquadro di testo
+      else if (v === 0xA0) hline(x, x + 5, y + 4);
+      else if (v === 0xA1) vline(x + 4, y, y + 7);
+      else if (v === 0xA2) { hline(x, x + 4, y + 2); vline(x + 4, y + 2, y + 7); }
+      else if (v === 0xA3) { hline(x, x + 4, y + 4); vline(x + 4, y, y + 4); }
+      else if (isLogo(v)) {                                            // area del logo: se ne traccia il contorno
+        if (!isLogo(at(r - 1, c))) hline(x, x + 5, y + (r === 0 ? 2 : 0));
+        if (!isLogo(at(r + 1, c))) hline(x, x + 5, y + 4);
+        if (!isLogo(at(r, c - 1))) vline(x + 1, y + (r === 0 ? 2 : 0), y + (isLogo(at(r + 1, c)) ? 7 : 4));
+        if (!isLogo(at(r, c + 1))) vline(x + 4, y + (r === 0 ? 2 : 0), y + (isLogo(at(r + 1, c)) ? 7 : 4));
+        lx0 = Math.min(lx0, c); lx1 = Math.max(lx1, c); ly0 = Math.min(ly0, r);
+      }
+      else { px(x + 2, y + 3); px(x + 3, y + 3); px(x + 2, y + 4); px(x + 3, y + 4); }   // simbolo non noto
+    }
+  }
+  if (lx1 >= 0) {                                 // scritta a doppia grandezza al posto del logo grafico
+    const word = "EXPERT", wpx = word.length * 12 - 2;
+    let x = Math.round(((lx0 + lx1 + 1) * 6 - wpx) / 2); const y = ly0 * 8 + 11;
+    for (const ch of word) {
+      const gl = FONT[ch.charCodeAt(0) - 32];
+      for (let k = 0; k < 5; k++) for (let q = 0; q < 7; q++) if (gl[k] >> q & 1) { px(x + 2*k, y + 2*q); px(x + 2*k + 1, y + 2*q); px(x + 2*k, y + 2*q + 1); px(x + 2*k + 1, y + 2*q + 1); }
+      x += 12;
+    }
+  }
+  for (let c = 0; c < 40; c++) if (lcd.inv[c]) for (let r = 0; r < 8; r++) if (lcd.inv[c] >> r & 1)
+    for (let yy = r * 8; yy < r * 8 + 8; yy++) for (let xx = c * 6; xx < c * 6 + 6; xx++) fb[yy * W + xx] ^= 1;
+}
+
+function drawScreen() {
+  fb.fill(0);
+  if (st.link !== "on") return;
+  if (mirrorOn()) { drawMirror(); return; }
+  const pmax = st.level === "H" ? 2000 : st.level === "M" ? 1000 : 500;
+  meter(0, "PA OUT", pmax, st.pout, st.pout + " W pep", v => String(Math.round(v)));
+  meter(16, "I PA", 50, st.ipa, st.ipa.toFixed(1) + " A", v => Number.isInteger(v) ? String(v) : v.toFixed(1));
+
+  // riga 4: allarmi / avvisi (vuota a riposo, come sul display originale)
+  let line = "";
+  if (st.alarm !== "N") line = "ALARM: " + (ALARM[st.alarm] || st.alarm);
+  else if (st.warn !== "N") line = WARN[st.warn] || ("WARNING " + st.warn);
+  else if (st.op) line = (st.tx ? "ON AIR" : "OPERATE") + (st.vpa > 0 ? "   V PA " + st.vpa.toFixed(1) + "V" : "") +
+                         (st.tx && st.swrAtu > 0 ? "   ATU SWR " + st.swrAtu.toFixed(2) : "");
+  if (line) text(2, 35, line.slice(0, 39));
+
+  // fascia inferiore a caselle
+  hline(0, W - 1, 44);
+  const edges = [0, 21, 49, 73, 96, 132, 168, 205, 240];
+  const cells = [
+    ["IN", st.input], ["BAND", BANDS[st.band] || "--"], ["ANT", st.ant], ["BNK", st.bank],
+    ["CAT", "--"], ["OUT", { L:"LOW", M:"MID", H:"HIGH" }[st.level] || st.level],
+    ["SWR", st.tx && st.swrAnt > 0 ? st.swrAnt.toFixed(2) : "-.--"], ["TEMP", st.temp + "°C"]
+  ];
+  cells.forEach((c, i) => {
+    const cx = (edges[i] + edges[i + 1]) / 2 + (i ? 0.5 : 0);
+    if (i) vline(edges[i], 46, 63);
+    textC(cx, 47, c[0]); textC(cx, 56, c[1]);
+  });
+}
+
+/* sfondo retroilluminato pre-renderizzato */
+const bgOn = document.createElement("canvas"); bgOn.width = cv.width; bgOn.height = cv.height;
+(function () {
+  const g = bgOn.getContext("2d");
+  const grad = g.createRadialGradient(cv.width / 2, cv.height / 2, 60, cv.width / 2, cv.height / 2, cv.width * 0.62);
+  grad.addColorStop(0, "#f1f4fb"); grad.addColorStop(0.7, "#e3e8f3"); grad.addColorStop(1, "#cfd6e6");
+  g.fillStyle = grad; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = "rgba(90,100,150,0.045)";
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g.fillRect(MX + x * S + 0.5, MY + y * S + 0.5, S - 1, S - 1);
+})();
+function paint() {
+  if (st.link !== "on") {                        // amplificatore spento / non collegato
+    ctx.fillStyle = "#2a3238"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ctx.fillRect(MX + x * S + 0.5, MY + y * S + 0.5, S - 1, S - 1);
+    return;
+  }
+  ctx.drawImage(bgOn, 0, 0);
+  for (let x = 0; x < W; x++) {                  // punti accesi: dal blu al viola come l'LCD vero
+    const k = x / (W - 1);
+    ctx.fillStyle = `rgb(${Math.round(46 + 62 * k)},${Math.round(66 - 22 * k)},${Math.round(150 + 12 * k)})`;
+    for (let y = 0; y < H; y++) if (fb[y * W + x]) ctx.fillRect(MX + x * S + 0.4, MY + y * S + 0.4, S - 0.8, S - 0.8);
+  }
+}
+
+/* ---------------- aggiornamento interfaccia ---------------- */
+function refresh() {
+  drawScreen(); paint();
+  const on = st.link === "on";
+  $("ledOn").classList.toggle("lit", on);
+  const mir = on && mirrorOn();
+  $("ledOp").classList.toggle("lit", on && (mir ? !(lcd.led & 0x10) : st.op));
+  $("ledTu").classList.toggle("lit", mir && !(lcd.led & 0x40));
+  $("ledSet").classList.toggle("lit", mir && !(lcd.led & 0x20));
+  $("catsel").disabled = mir;
+  $("ledTx").classList.toggle("lit", on && st.tx);
+  $("ledAl").classList.toggle("lit", on && (st.alarm !== "N" || st.warn !== "N"));
+  $("dot").className = on ? "ok" : st.link === "wait" ? "wait" : "";
+  $("connect").textContent = connected() && transport !== Demo ? "Disconnetti" : "Connetti";
+  $("connect").classList.toggle("on", connected() && transport !== Demo);
+  $("demo").classList.toggle("on", connected() && transport === Demo);
+  if (on) {
+    $("model").textContent = MODEL[st.id] || "Expert " + st.id;
+    $("taurus").style.visibility = st.id === "15T" ? "visible" : (MODEL[st.id] ? "hidden" : "visible");
+    setMsg((transport === Demo ? "DEMO · " : "") + (mir ? "display in copia · " : "display ricostruito · ") +
+           (st.op ? "OPERATE" : "STANDBY") + (st.tx ? " · TX" : "") +
+           (chkErrors ? " · checksum errati: " + chkErrors : ""));
+    $("msg").title = st.raw;
+  } else if (st.link === "wait") {
+    setMsg("Porta aperta, nessuna risposta: amplificatore spento o baud diverso");
+  }
+}
+
+/* ---------------- avvio ---------------- */
+function fit() {
+  const w = window.innerWidth, h = window.innerHeight - 38;
+  $("stage").style.transform = `scale(${Math.min(w / 1260, h / 480)})`;
+}
+window.addEventListener("resize", fit); fit();
+if (load("baud")) $("baud").value = load("baud");
+if (load("cat")) $("catsel").value = load("cat");
+if (realTransport === Demo) { $("port").disabled = $("baud").disabled = true; fillPorts([]); }
+else realTransport.list();
+refresh();
+if (location.hash === "#demo") { transport = Demo; Demo.open(); }
+</script>
+</body>
+</html>
