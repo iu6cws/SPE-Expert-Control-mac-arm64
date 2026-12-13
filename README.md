@@ -1,5 +1,7 @@
 # SPE Expert Control – macOS (Apple Silicon)
 
+▶️ **Video:** [SPE Expert Control on YouTube](https://youtu.be/Oo_oAqwAVqg)
+
 A native macOS control panel for **SPE Expert 1.3K-FA / 1.5K-FA "Taurus" / 2K-FA** solid-state linear amplifiers, connected over the amplifier's USB port. The window reproduces the look of the real front panel, with a dot-matrix copy of the amplifier's LCD and all the front-panel keys.
 
 Built and tested on a Mac mini M4 with an SPE Expert 1.5K-FA.
