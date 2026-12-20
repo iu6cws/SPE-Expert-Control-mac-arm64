@@ -57,6 +57,15 @@ The user interface is currently in Italian.
 
 The format of the display-copy packets (0x6A) was derived from the open-source **MacExpert** project by VU2CPL / VU3ESV (MIT license), which is also the source of the two screens used in Demo mode.
 
+## Author
+
+Damian, **IU6CWS** – Cupello (JN72ib), Italy. 73!
+
+- 🌐 QRZ.com: [qrz.com/db/IU6CWS](https://www.qrz.com/db/IU6CWS)
+- ▶️ YouTube: [Radio Station IU6CWS](https://www.youtube.com/@RadioStationIU6CWS)
+- 💻 GitHub: [github.com/iu6cws](https://github.com/iu6cws)
+- ☕ Ko-fi: [ko-fi.com/iu6cws](https://ko-fi.com/iu6cws)
+
 ## License
 
 © 2026 Damian, IU6CWS (Cupello, Italy – JN72ib). PolyForm Noncommercial 1.0.0 – free for personal, amateur radio and other non-commercial use; commercial use only with the author's written permission. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
@@ -65,5 +74,5 @@ SPE and Expert are trademarks of their respective owner. This is an unofficial, 
 ## Support
 If you find this software useful, you can support its development with a voluntary tip (no goods or services are provided in exchange):
 
-[![Support IU6CWS on Ko-fi](https://shields.io)](https://ko-fi.com/iu6cws)
+[![Support IU6CWS on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20IU6CWS-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/iu6cws)
 
