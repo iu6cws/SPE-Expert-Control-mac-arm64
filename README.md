@@ -59,11 +59,11 @@ The format of the display-copy packets (0x6A) was derived from the open-source *
 
 ## License
 
-MIT – © 2026 Damian, IU6CWS (Cupello, Italy – JN72ib). See [LICENSE](LICENSE).
+© 2026 Damian, IU6CWS (Cupello, Italy – JN72ib). PolyForm Noncommercial 1.0.0 – free for personal, amateur radio and other non-commercial use; commercial use only with the author's written permission. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 
 SPE and Expert are trademarks of their respective owner. This is an unofficial, independent project.
 ## Support
-If you find this software useful, you can support its open-source development with a voluntary tip (no goods or services are provided in exchange):
+If you find this software useful, you can support its development with a voluntary tip (no goods or services are provided in exchange):
 
 [![Support IU6CWS on Ko-fi](https://shields.io)](https://ko-fi.com/iu6cws)
 
