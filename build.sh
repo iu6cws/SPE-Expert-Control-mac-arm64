@@ -17,6 +17,7 @@ swiftc -O -target arm64-apple-macos13.0 Sources/main.swift \
   -o "$APP/Contents/MacOS/SPEExpertControl"
 
 cp Resources/index.html "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -27,6 +28,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>SPE Expert Control</string>
   <key>CFBundleIdentifier</key><string>it.iu6cws.spe-expert-control</string>
   <key>CFBundleExecutable</key><string>SPEExpertControl</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
