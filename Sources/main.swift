@@ -110,6 +110,9 @@ final class SerialPort {
     }
 }
 
+/// Pagina "Buy me a Coffee" di IU6CWS (offerta volontaria).
+private let kofiURL = URL(string: "https://ko-fi.com/iu6cws")!
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var web: WKWebView!
@@ -171,6 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             } else {
                 emit(["ev": "open", "ok": true])
             }
+        case "kofi":
+            NSWorkspace.shared.open(kofiURL)
         case "close":
             serial.closePort()
         case "write":
@@ -183,11 +188,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
+    @objc private func openKofi(_ sender: Any?) { NSWorkspace.shared.open(kofiURL) }
+
     private func buildMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
+        let coffee = appMenu.addItem(withTitle: "☕ Buy me a Coffee…", action: #selector(openKofi(_:)), keyEquivalent: "")
+        coffee.target = self
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Nascondi SPE Expert Control", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Esci da SPE Expert Control", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

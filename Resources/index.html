@@ -19,6 +19,8 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
 #bar button:hover { background:#3a3a44; }
 #bar button.on { background:#2f6b3a; border-color:#3f8a4c; }
 #bar label { opacity:.75; }
+#bar button.coffee { flex:none; border:none; border-radius:13px; background:#FFDD00; color:#000; font-weight:700; padding:4px 12px; }
+#bar button.coffee:hover { background:#FFE94D; }
 #msg { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:45%; }
 #dot { width:9px; height:9px; border-radius:50%; background:#555; flex:none; }
 #dot.ok { background:#58e04a; box-shadow:0 0 6px #58e04a; }
@@ -74,6 +76,7 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
   
   <select id="catsel" hidden><option>ICOM</option><option>YAESU</option><option>KENWD</option><option>TEN-T</option><option>FLEX</option><option>ELECR</option><option>NONE</option></select>
   <span id="msg">Non connesso</span>
+  <button id="coffee" class="coffee" title="Sostieni lo sviluppo con un caffè su Ko-fi">☕ Buy me a Coffee</button>
 </div>
 
 <div id="wrap"><div id="stage">
@@ -625,6 +628,7 @@ function fit() {
   $("stage").style.transform = `scale(${Math.min(w / 1260, h / 480)})`;
 }
 window.addEventListener("resize", fit); fit();
+$("coffee").onclick = () => hasNative ? window.webkit.messageHandlers.spe.postMessage({ cmd: "kofi" }) : window.open("https://ko-fi.com/iu6cws", "_blank", "noopener");
 if (load("baud")) $("baud").value = load("baud");
 if (load("cat")) $("catsel").value = load("cat");
 if (realTransport === Demo) { $("port").disabled = $("baud").disabled = true; fillPorts([]); }

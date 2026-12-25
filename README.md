@@ -16,7 +16,12 @@ Built and tested on a Mac mini M4 with an SPE Expert 1.5K-FA.
 - **Safe power control** – OFF must be held for 1 second; ON uses the DTR/RTS lines (same sequence as MacExpert).
 - **Fallback display** – if the amplifier does not send the display copy, the app rebuilds the screen from the status string (the CAT field stays empty in that case).
 - **Demo mode** – a simulator that sends nothing to the amplifier, handy to try the interface.
+- **☕ Buy me a Coffee** button (Ko-fi) in the top bar.
 - **Runs in Chrome too** – `Resources/index.html` opened directly in Google Chrome works through Web Serial, with the same graphics and commands.
+
+## Download
+
+Get `SPE-Expert-Control-1.1-macOS-arm64.zip` from the [Releases](../../releases) page (Apple Silicon, macOS 13+), unzip it and drag **SPE Expert Control.app** to Applications. The app is not notarized: if macOS blocks it the first time, open *System Settings → Privacy & Security* and choose *Open Anyway*.
 
 ## Requirements
 
