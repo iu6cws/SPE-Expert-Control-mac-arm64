@@ -16,6 +16,7 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
 #bar select, #bar button { font:inherit; color:#e6e6ea; background:#2c2c33; border:1px solid #44444d;
   border-radius:5px; padding:4px 8px; height:26px; }
 #bar [hidden] { display:none; }
+@media (max-width:1000px) { #bar label, #coffee span { display:none; } #bar { gap:5px; } #port { max-width:150px; } #msg { flex:1; min-width:0; max-width:none; text-align:right; } }
 #bar button:hover { background:#3a3a44; }
 #bar button.on { background:#2f6b3a; border-color:#3f8a4c; }
 #bar label { opacity:.75; }
@@ -67,16 +68,18 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
 <body>
 <div id="bar">
   <span id="dot"></span>
-  <label>Porta</label><select id="port"></select>
-  <button id="refresh" title="Aggiorna elenco porte">↻</button>
+  <label data-t="port">Porta</label><select id="port"></select>
+  <button id="refresh" data-tt="refresh">↻</button>
   <label>Baud</label>
   <select id="baud"><option>115200</option><option>57600</option><option>38400</option><option>19200</option><option>9600</option></select>
   <button id="connect">Connetti</button>
-  <button id="demo" hidden title="Simulatore: nessun comando viene inviato all'amplificatore">Demo</button>
+  <button id="demo" hidden data-tt="demo">Demo</button>
   
   <select id="catsel" hidden><option>ICOM</option><option>YAESU</option><option>KENWD</option><option>TEN-T</option><option>FLEX</option><option>ELECR</option><option>NONE</option></select>
+  <label data-t="model">Modello</label><select id="modelsel"></select>
+  <select id="langsel" data-tt="lang"><option value="it">Italiano</option><option value="en">English</option></select>
   <span id="msg">Non connesso</span>
-  <button id="coffee" class="coffee" title="Sostieni lo sviluppo con un caffè su Ko-fi">☕ Buy me a Coffee</button>
+  <button id="coffee" class="coffee" data-tt="coffee">☕<span> Buy me a Coffee</span></button>
 </div>
 
 <div id="wrap"><div id="stage">
@@ -91,9 +94,9 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
   </div>
 
   <div id="center">
-    <div class="legend"><span id="model">Expert 1.5K - FA</span><span class="mid" id="taurus">TAURUS</span><span>Dual LDMOS</span></div>
+    <div class="legend"><span id="model">Expert 1.5K - FA</span><span class="mid" id="taurus">TAURUS</span><span id="device">Dual LDMOS</span></div>
     <div id="lcdframe"><canvas id="lcd" width="1488" height="420"></canvas></div>
-    <div class="legend bottom"><span>1.8 - 50 MHz</span><span>Solid State</span><span>Linear Amplifier</span></div>
+    <div class="legend bottom"><span id="freq">1.8 - 50 MHz</span><span>Solid State</span><span>Linear Amplifier</span></div>
   </div>
 
   <div class="side">
@@ -110,8 +113,8 @@ html,body { margin:0; height:100%; background:#050506; overflow:hidden;
         <div class="led g" id="ledSet"><span>SET</span><i></i></div>
         <div class="led r" id="ledAl"><span>AL</span><i></i></div>
       </div>
-      <div class="k" id="pwrOn" title="Accensione tramite linee DTR/RTS">ON</div>
-      <div class="k off" id="pwrOff" title="Tieni premuto 1 secondo per spegnere">OFF<span class="hold"></span></div>
+      <div class="k" id="pwrOn" data-tt="pwrOn">ON</div>
+      <div class="k off" id="pwrOff" data-tt="pwrOff">OFF<span class="hold"></span></div>
     </div>
   </div>
   <div id="grille"></div>
@@ -131,7 +134,45 @@ const WARN = { M:"ALARM AMPLIFIER", A:"NO SELECTED ANTENNA", S:"SWR ANTENNA", B:
   K:"ATU BYPASSED", R:"POWER SWITCH HELD BY REMOTE", T:"COMBINER OVERHEATING", C:"COMBINER FAULT" };
 const ALARM = { S:"SWR EXCEEDING LIMITS", A:"AMPLIFIER PROTECTION", D:"INPUT OVERDRIVING",
   H:"EXCESS OVERHEATING", C:"COMBINER FAULT" };
-const MODEL = { "13K":"Expert 1.3K - FA", "15K":"Expert 1.5K - FA", "15T":"Expert 1.5K - FA", "20K":"Expert 2K - FA" };
+/* Modelli: scritte del frontale, fondo scala per livello e colori (orange = cornici, copper = scritte, btn = bordo tasti).
+   lcd = nome mostrato nella schermata di standby del simulatore. I colori sono una scelta dell'app, non quelli SPE. */
+const MODELS = {
+  "10T": { menu:"Expert 1.0K-TAURUS", name:"Expert 1.0K - FA", taurus:true,  device:"Solid State", freq:"1.8 - 50 MHz", lcd:"EXPERT 1.0K TAURUS",
+           pmax:{ L:500, M:1000, H:1000 }, orange:"#d9a520", copper:"#d6c08a", btn:"#a8925c" },
+  "15T": { menu:"Expert 1.5K-TAURUS", name:"Expert 1.5K - FA", taurus:true,  device:"Dual LDMOS", freq:"1.8 - 50 MHz", lcd:"EXPERT 1.5K TAURUS",
+           pmax:{ L:500, M:1000, H:2000 }, orange:"#e2892b", copper:"#c9a084", btn:"#a98572" },
+  "20K": { menu:"Expert 2K-FA",   name:"Expert 2K - FA",   taurus:false, device:"6 x MOSFET", freq:"1.8 - 54 MHz", lcd:"EXPERT 2K-FA",
+           pmax:{ L:500, M:1000, H:2000 }, orange:"#4f9bd9", copper:"#b9cfe2", btn:"#7391aa" },
+  "15K": { menu:"Expert 1.5K-FA", name:"Expert 1.5K - FA", taurus:false, device:"LDMOS", freq:"1.8 - 50 MHz", lcd:"EXPERT 1.5K-FA",
+           pmax:{ L:500, M:1000, H:2000 }, orange:"#4fae8a", copper:"#b5d3c6", btn:"#739a8a" },
+  "13K": { menu:"Expert 1.3K-FA", name:"Expert 1.3K - FA", taurus:false, device:"LDMOS", freq:"1.8 - 50 MHz", lcd:"EXPERT 1.3K-FA",
+           pmax:{ L:500, M:1000, H:2000 }, orange:"#c9584c", copper:"#dcb5ae", btn:"#a57a73" },
+  "1K":  { menu:"Expert 1K-FA",   name:"Expert 1K - FA",   taurus:false, device:"MOSFET", freq:"1.8 - 54 MHz", lcd:"EXPERT 1K-FA",
+           pmax:{ L:500, M:1000, H:1000 }, orange:"#a9adb5", copper:"#d3d5da", btn:"#83868e", gfxOnly:true }
+};
+
+/* ---------------- lingue dell'interfaccia ---------------- */
+const T = {
+  it: { port:"Porta", model:"Modello", refresh:"Aggiorna elenco porte", lang:"Lingua", auto:"Automatico", connect:"Connetti", disconnect:"Disconnetti",
+    demo:"Simulatore: nessun comando viene inviato all'amplificatore", coffee:"Sostieni lo sviluppo con un caffè su Ko-fi",
+    pwrOn:"Accensione tramite linee DTR/RTS", pwrOff:"Tieni premuto 1 secondo per spegnere", off:"Non connesso", noPort:"nessuna porta",
+    noPortFound:"Nessuna porta seriale trovata", pick:"(scegli alla connessione)", noSerial:"Qui la seriale non è disponibile: usa l'app o Chrome",
+    openErr:"Errore apertura porta: ", err:"Errore: ", closed:"Porta chiusa", unplugged:"Porta scollegata", opening:"Apertura…", powering:"Accensione…",
+    mirror:"display in copia", rebuilt:"display ricostruito", chk:"checksum errati: ", wait:"Porta aperta, nessuna risposta: amplificatore spento o baud diverso",
+    wired:"collegato: ", gfxOnly:"1K-FA: solo grafica, protocollo seriale diverso" },
+  en: { port:"Port", model:"Model", refresh:"Refresh port list", lang:"Language", auto:"Automatic", connect:"Connect", disconnect:"Disconnect",
+    demo:"Simulator: no command is sent to the amplifier", coffee:"Support development with a coffee on Ko-fi",
+    pwrOn:"Power on through the DTR/RTS lines", pwrOff:"Hold for 1 second to switch off", off:"Not connected", noPort:"no port",
+    noPortFound:"No serial port found", pick:"(choose when connecting)", noSerial:"Serial is not available here: use the app or Chrome",
+    openErr:"Cannot open port: ", err:"Error: ", closed:"Port closed", unplugged:"Port unplugged", opening:"Opening…", powering:"Powering on…",
+    mirror:"mirrored display", rebuilt:"rebuilt display", chk:"checksum errors: ", wait:"Port open, no answer: amplifier off or different baud rate",
+    wired:"connected: ", gfxOnly:"1K-FA: graphics only, different serial protocol" }
+};
+let lang = "it", model = "auto";
+const t = k => T[lang][k] || k;
+let msgKey = "off";                                    // messaggio a riposo: chiave, così segue il cambio di lingua
+/* modello usato per la grafica: quello scelto, oppure quello dichiarato dall'amplificatore */
+const shown = () => MODELS[model === "auto" ? st.id : model] || null;
 
 const $ = id => document.getElementById(id);
 const pkt = code => new Uint8Array([0x55,0x55,0x55,0x01,code,code]);
@@ -221,28 +262,30 @@ const Native = {
 };
 window.speNative = { emit(e) {
   if (e.ev === "ports") fillPorts(e.ports);
-  else if (e.ev === "open") { if (e.ok) linkUp(); else linkDown("Errore apertura porta: " + e.error); }
+  else if (e.ev === "open") { if (e.ok) linkUp(); else linkDown("openErr", e.error); }
   else if (e.ev === "data") feed(b64ToBytes(e.b64));
-  else if (e.ev === "closed") linkDown(e.reason || "Porta chiusa");
+  else if (e.ev === "closed") linkDown("closed");
+  else if (e.ev === "lang") setLang(e.value);
+  else if (e.ev === "model") setModel(e.value);
 } };
 
 /* 2) Chrome / Edge: Web Serial (stesso file aperto nel browser) */
 const Web = {
   port:null, reader:null,
-  list() { fillPorts(["(scegli alla connessione)"]); },
+  list() { fillPorts([t("pick")]); },
   async open(_, baud) {
     try {
       this.port = await navigator.serial.requestPort();
       await this.port.open({ baudRate:baud, dataBits:8, stopBits:1, parity:"none", flowControl:"none" });
       await this.port.setSignals({ dataTerminalReady:false, requestToSend:false });
       linkUp(); this.readLoop();
-    } catch (err) { this.port = null; linkDown("Errore: " + err.message); }
+    } catch (err) { this.port = null; linkDown("err", err.message); }
   },
   async readLoop() {
     try {
       this.reader = this.port.readable.getReader();
       for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) feed(value); }
-    } catch (err) { if (transport === Web && st.link !== "off") { this.close(); linkDown("Porta scollegata"); } }
+    } catch (err) { if (transport === Web && st.link !== "off") { this.close(); linkDown("unplugged"); } }
   },
   async close() {
     const p = this.port; this.port = null;
@@ -293,7 +336,8 @@ const Demo = {
     let p = 0, i = 0, sw = 0, v = 0;
     if (tx) {
       const env = 0.72 + 0.28 * Math.abs(Math.sin(Date.now() / 140)) * (0.6 + 0.4 * Math.random());
-      p = Math.round({ L:480, M:950, H:1480 }[s.level] * env);
+      const top = { "10T":1000, "15T":1500, "20K":2000, "15K":1500, "13K":1300, "1K":1000 }[model] || 1500;
+      p = Math.round({ L:480, M:Math.min(950, top), H:top - 20 }[s.level] * env);
       i = p / 34 + 2; sw = 1.18 + Math.random() * 0.04; s.temp = Math.min(58, s.temp + 0.03);
     } else s.temp = Math.max(24, s.temp - 0.01);
     if (s.op) v = s.level === "H" ? 48 : s.level === "M" ? 40 : 30;
@@ -302,7 +346,7 @@ const Demo = {
   frame() {
     const s = this.s, n = this.now();
     const pad = (x, k) => String(x).padStart(k, " ");
-    const str = ["", "15T", s.op ? "O" : "S", n.tx ? "T" : "R", s.bank, s.input, String(s.band).padStart(2, "0"),
+    const str = ["", (model === "auto" ? "15T" : model).padStart(3), s.op ? "O" : "S", n.tx ? "T" : "R", s.bank, s.input, String(s.band).padStart(2, "0"),
       s.ant + "a", "0r", s.level, String(n.p).padStart(4, "0"), pad(n.sw.toFixed(2), 5), pad(n.sw.toFixed(2), 5),
       pad(n.v.toFixed(1), 4), pad(n.i.toFixed(1), 4), pad(Math.round(s.temp), 3), "  0", "  0", "N", "N", ""].join(",");
     const d = Array.from(str, ch => ch.charCodeAt(0));
@@ -320,8 +364,9 @@ const Demo = {
     } else {
       d = s.screen === "logo" ? Array.from(b64ToBytes(FX_LOGO)) : new Array(367).fill(0);
       const put = (r, c, codes) => codes.forEach((v, k) => { d[5 + r * 40 + c + k] = v; });
+      if (s.screen === "logo") put(1, 20, enc((shown() || MODELS["15T"]).lcd.padStart(18)));
       if (s.screen === "main") {
-        const pmax = { L:500, M:1000, H:2000 }[s.level];
+        const pmax = (shown() || MODELS["15T"]).pmax[s.level];
         const scale = (r, max, fmt) => { for (let q = 0; q <= 4; q++) { const t = fmt(max * q / 4); put(r, 7 + q * 5 - Math.floor(t.length / 2), enc(t)); } };
         scale(0, pmax, v => String(v));
         put(1, 0, enc("PA OUT")); put(1, 7, RULER); put(1, 28, enc((n.p + " W pep").padStart(12)));
@@ -349,7 +394,7 @@ function fillPorts(list) {
   const sel = $("port"), prev = sel.value || load("port");
   sel.innerHTML = "";
   for (const p of list) { const o = document.createElement("option"); o.value = p; o.textContent = p.replace("/dev/", ""); sel.appendChild(o); }
-  if (!list.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "nessuna porta"; sel.appendChild(o); }
+  if (!list.length) { const o = document.createElement("option"); o.value = ""; o.textContent = t("noPort"); sel.appendChild(o); }
   const pick = list.find(p => p === prev) || list.find(p => /usbserial|usbmodem|SLAB|wch/i.test(p));
   if (pick) sel.value = pick;
 }
@@ -358,7 +403,7 @@ function disconnect() {
   const t = transport;
   t.write(pkt(RCU_OFF));                       // ferma la copia del display prima di chiudere
   setTimeout(() => t.close(), 80);
-  linkDown("Non connesso");
+  linkDown("off");
 }
 /* L'amplificatore invia il display solo quando cambia: OFF e subito ON forzano una copia fresca */
 function rcuTick() {
@@ -366,10 +411,12 @@ function rcuTick() {
   transport.write(pkt(RCU_OFF));
   setTimeout(() => { if (connected()) transport.write(pkt(RCU_ON)); }, 60);
 }
-function linkDown(reason) { st.link = "off"; st.raw = ""; refresh(); if (reason) setMsg(reason); }
+function linkDown(key, extra) { st.link = "off"; st.raw = ""; refresh(); idleMsg(key, extra); }
+let msgExtra = "";
+function idleMsg(key, extra) { msgKey = key; msgExtra = extra || ""; setMsg(t(key) + msgExtra); }
 function connected() { return st.link !== "off"; }
 function send(code) { if (!connected()) return; transport.write(pkt(code)); setTimeout(rcuTick, 150); }
-function setMsg(t) { $("msg").textContent = t; }
+function setMsg(s) { $("msg").textContent = s; $("msg").title = s; }
 function load(k) { try { return localStorage.getItem("spe." + k); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem("spe." + k, v); } catch (e) {} }
 
@@ -377,11 +424,11 @@ $("refresh").onclick = () => realTransport.list();
 $("connect").onclick = () => {
   if (connected()) { disconnect(); return; }
   transport = realTransport;
-  if (transport === Demo) { setMsg("Qui la seriale non è disponibile: usa l'app o Chrome"); return; }
+  if (transport === Demo) { idleMsg("noSerial"); return; }
   const path = $("port").value;
-  if (transport === Native && !path) { setMsg("Nessuna porta seriale trovata"); return; }
+  if (transport === Native && !path) { idleMsg("noPortFound"); return; }
   save("port", path); save("baud", $("baud").value);
-  setMsg("Apertura…");
+  idleMsg("opening");
   transport.open(path, parseInt($("baud").value, 10));
 };
 $("demo").onclick = () => {
@@ -416,7 +463,7 @@ document.querySelectorAll(".k[data-key]").forEach(el => {
 })();
 $("pwrOn").onclick = () => {   // accensione: impulso sulla linea DTR
   if (!connected()) return;
-  setMsg("Accensione…");                       // sequenza usata da MacExpert su 1.5K-FA
+  setMsg(t("powering"));                       // sequenza usata da MacExpert su 1.5K-FA
   transport.lines(true, false); transport.lines(false, false); transport.lines(false, true);
   setTimeout(() => { if (connected()) transport.lines(true, false); }, 1000);
 };
@@ -515,23 +562,25 @@ function drawMirror() {
       else if (v === 0xA1) vline(x + 4, y, y + 7);
       else if (v === 0xA2) { hline(x, x + 4, y + 2); vline(x + 4, y + 2, y + 7); }
       else if (v === 0xA3) { hline(x, x + 4, y + 4); vline(x + 4, y, y + 4); }
-      else if (isLogo(v)) {                                            // area del logo: se ne traccia il contorno
-        if (!isLogo(at(r - 1, c))) hline(x, x + 5, y + (r === 0 ? 2 : 0));
-        if (!isLogo(at(r + 1, c))) hline(x, x + 5, y + 4);
-        if (!isLogo(at(r, c - 1))) vline(x + 1, y + (r === 0 ? 2 : 0), y + (isLogo(at(r + 1, c)) ? 7 : 4));
-        if (!isLogo(at(r, c + 1))) vline(x + 4, y + (r === 0 ? 2 : 0), y + (isLogo(at(r + 1, c)) ? 7 : 4));
+      else if (isLogo(v)) {                                            // area del logo: solo la cornice esterna (sopra, sinistra, sotto)
+        const bottom = !isLogo(at(r + 1, c)) && at(r + 1, c) === 0x8D || at(r + 1, c) === 0x8E;
+        const x0 = c === 0 ? x + 1 : x;
+        if (r === 0) hline(x0, x + 5, y + 2);
+        if (bottom) hline(x0, x + 5, y + 4);
+        if (c === 0) vline(x + 1, y + (r === 0 ? 2 : 0), y + (bottom ? 4 : 7));
         lx0 = Math.min(lx0, c); lx1 = Math.max(lx1, c); ly0 = Math.min(ly0, r);
       }
       else { px(x + 2, y + 3); px(x + 3, y + 3); px(x + 2, y + 4); px(x + 3, y + 4); }   // simbolo non noto
     }
   }
-  if (lx1 >= 0) {                                 // scritta a doppia grandezza al posto del logo grafico
-    const word = "EXPERT", wpx = word.length * 12 - 2;
-    let x = Math.round(((lx0 + lx1 + 1) * 6 - wpx) / 2); const y = ly0 * 8 + 11;
+  if (lx1 >= 0) {                                 // sigla SPE nel carattere del display, ingrandito 4 volte
+    const word = "SPE", K = 4, wpx = word.length * 6 * K - K;
+    let x = Math.round(((lx0 + lx1 + 1) * 6 - wpx) / 2); const y = ly0 * 8 + 5;
     for (const ch of word) {
       const gl = FONT[ch.charCodeAt(0) - 32];
-      for (let k = 0; k < 5; k++) for (let q = 0; q < 7; q++) if (gl[k] >> q & 1) { px(x + 2*k, y + 2*q); px(x + 2*k + 1, y + 2*q); px(x + 2*k, y + 2*q + 1); px(x + 2*k + 1, y + 2*q + 1); }
-      x += 12;
+      for (let k = 0; k < 5; k++) for (let q = 0; q < 7; q++) if (gl[k] >> q & 1)
+        for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) px(x + K*k + i, y + K*q + j);
+      x += 6 * K;
     }
   }
   for (let c = 0; c < 40; c++) if (lcd.inv[c]) for (let r = 0; r < 8; r++) if (lcd.inv[c] >> r & 1)
@@ -542,7 +591,7 @@ function drawScreen() {
   fb.fill(0);
   if (st.link !== "on") return;
   if (mirrorOn()) { drawMirror(); return; }
-  const pmax = st.level === "H" ? 2000 : st.level === "M" ? 1000 : 500;
+  const pmax = (MODELS[st.id] || MODELS["15T"]).pmax[st.level] || 500;   // scala dell'amplificatore collegato
   meter(0, "PA OUT", pmax, st.pout, st.pout + " W pep", v => String(Math.round(v)));
   meter(16, "I PA", 50, st.ipa, st.ipa.toFixed(1) + " A", v => Number.isInteger(v) ? String(v) : v.toFixed(1));
 
@@ -607,20 +656,54 @@ function refresh() {
   $("ledTx").classList.toggle("lit", on && st.tx);
   $("ledAl").classList.toggle("lit", on && (st.alarm !== "N" || st.warn !== "N"));
   $("dot").className = on ? "ok" : st.link === "wait" ? "wait" : "";
-  $("connect").textContent = connected() && transport !== Demo ? "Disconnetti" : "Connetti";
+  $("connect").textContent = connected() && transport !== Demo ? t("disconnect") : t("connect");
   $("connect").classList.toggle("on", connected() && transport !== Demo);
   $("demo").classList.toggle("on", connected() && transport === Demo);
   if (on) {
-    $("model").textContent = MODEL[st.id] || "Expert " + st.id;
-    $("taurus").style.visibility = st.id === "15T" ? "visible" : (MODEL[st.id] ? "hidden" : "visible");
-    setMsg((transport === Demo ? "DEMO · " : "") + (mir ? "display in copia · " : "display ricostruito · ") +
+    applyModel();
+    setMsg((transport === Demo ? "DEMO · " : "") + t(mir ? "mirror" : "rebuilt") + " · " +
            (st.op ? "OPERATE" : "STANDBY") + (st.tx ? " · TX" : "") +
-           (chkErrors ? " · checksum errati: " + chkErrors : ""));
+           (chkErrors ? " · " + t("chk") + chkErrors : "") +
+           (model !== "auto" && model !== st.id ? " · " + t("wired") + (MODELS[st.id] ? MODELS[st.id].menu : st.id) : ""));
     $("msg").title = st.raw;
   } else if (st.link === "wait") {
-    setMsg("Porta aperta, nessuna risposta: amplificatore spento o baud diverso");
+    setMsg(t("wait"));
   }
 }
+
+/* ---------------- modello e lingua ---------------- */
+function applyModel() {
+  const m = shown() || Object.assign({}, MODELS["15T"], { name:"Expert " + st.id, taurus:/T$/.test(st.id), device:"Solid State" });
+  $("model").textContent = m.name; $("device").textContent = m.device; $("freq").textContent = m.freq;
+  $("taurus").style.visibility = m.taurus ? "visible" : "hidden";
+  for (const c of ["orange", "copper", "btn"]) document.documentElement.style.setProperty("--" + c, m[c]);
+}
+function fillModels() {
+  const sel = $("modelsel"); sel.innerHTML = "";
+  for (const [v, s] of [["auto", t("auto")], ...Object.entries(MODELS).map(([k, m]) => [k, m.menu])]) {
+    const o = document.createElement("option"); o.value = v; o.textContent = s; sel.appendChild(o);
+  }
+  sel.value = model;
+}
+function tellNative() {                          // tiene allineata la barra dei menu del Mac
+  if (hasNative) Native.post({ cmd:"ui", lang, model, auto:t("auto"), models:Object.entries(MODELS).map(([k, m]) => [k, m.menu]) });
+}
+function setModel(v) {
+  if (v !== "auto" && !MODELS[v]) v = "auto";
+  model = v; save("model", v); $("modelsel").value = v;
+  applyModel(); refresh(); tellNative();
+  if (!connected()) idleMsg(MODELS[v] && MODELS[v].gfxOnly ? "gfxOnly" : "off");
+}
+function setLang(v) {
+  lang = T[v] ? v : "en"; save("lang", lang); $("langsel").value = lang; document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-tt]").forEach(e => { e.title = t(e.dataset.tt); });
+  fillModels(); refresh(); tellNative();
+  const p = $("port"); if (p.options.length === 1 && !p.value) p.options[0].textContent = t("noPort");
+  if (!connected()) setMsg(t(msgKey) + msgExtra);
+}
+$("modelsel").onchange = () => setModel($("modelsel").value);
+$("langsel").onchange = () => setLang($("langsel").value);
 
 /* ---------------- avvio ---------------- */
 function fit() {
@@ -629,6 +712,9 @@ function fit() {
 }
 window.addEventListener("resize", fit); fit();
 $("coffee").onclick = () => hasNative ? window.webkit.messageHandlers.spe.postMessage({ cmd: "kofi" }) : window.open("https://ko-fi.com/iu6cws", "_blank", "noopener");
+const init = window.speInit || {};                  // preferenze conservate dall'app nativa
+setLang(init.lang || load("lang") || (/^it/i.test(navigator.language) ? "it" : "en"));
+setModel(init.model || load("model") || "auto");
 if (load("baud")) $("baud").value = load("baud");
 if (load("cat")) $("catsel").value = load("cat");
 if (realTransport === Demo) { $("port").disabled = $("baud").disabled = true; fillPorts([]); }

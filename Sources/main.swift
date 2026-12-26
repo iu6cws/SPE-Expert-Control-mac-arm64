@@ -117,12 +117,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var window: NSWindow!
     private var web: WKWebView!
     private let serial = SerialPort()
+    // stato dei menu Lingua e Modello: lo comunica l'interfaccia web
+    private var lang = Locale.preferredLanguages.first?.hasPrefix("it") == true ? "it" : "en"
+    private var model = "auto"
+    private var autoTitle = "Auto"
+    private var models: [[String]] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
 
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "spe")
+        // lingua e modello scelti l'ultima volta
+        var prefs: [String: String] = [:]
+        if let l = UserDefaults.standard.string(forKey: "lang") { prefs["lang"] = l; lang = l }
+        if let m = UserDefaults.standard.string(forKey: "model") { prefs["model"] = m; model = m }
+        if let d = try? JSONSerialization.data(withJSONObject: prefs), let s = String(data: d, encoding: .utf8) {
+            cfg.userContentController.addUserScript(WKUserScript(source: "window.speInit = \(s);",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         let rect = NSRect(x: 0, y: 0, width: 1260, height: 518)
         web = WKWebView(frame: rect, configuration: cfg)
 
@@ -174,6 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             } else {
                 emit(["ev": "open", "ok": true])
             }
+        case "ui":
+            lang = m["lang"] as? String ?? lang
+            model = m["model"] as? String ?? model
+            autoTitle = m["auto"] as? String ?? autoTitle
+            models = m["models"] as? [[String]] ?? models
+            UserDefaults.standard.set(lang, forKey: "lang")
+            UserDefaults.standard.set(model, forKey: "model")
+            buildMenu()
         case "kofi":
             NSWorkspace.shared.open(kofiURL)
         case "close":
@@ -190,7 +211,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     @objc private func openKofi(_ sender: Any?) { NSWorkspace.shared.open(kofiURL) }
 
+    @objc private func pickLang(_ sender: NSMenuItem) { emit(["ev": "lang", "value": sender.representedObject as? String ?? "en"]) }
+    @objc private func pickModel(_ sender: NSMenuItem) { emit(["ev": "model", "value": sender.representedObject as? String ?? "auto"]) }
+
+    private func choiceMenu(_ title: String, _ items: [[String]], current: String, action: Selector) -> NSMenuItem {
+        let menu = NSMenu(title: title)
+        for it in items where it.count == 2 {
+            let mi = NSMenuItem(title: it[1], action: action, keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = it[0]
+            mi.state = it[0] == current ? .on : .off
+            menu.addItem(mi)
+        }
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
     private func buildMenu() {
+        let en = lang != "it"
         let main = NSMenu()
         let appItem = NSMenuItem()
         main.addItem(appItem)
@@ -198,16 +237,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let coffee = appMenu.addItem(withTitle: "☕ Buy me a Coffee…", action: #selector(openKofi(_:)), keyEquivalent: "")
         coffee.target = self
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Nascondi SPE Expert Control", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: en ? "Hide SPE Expert Control" : "Nascondi SPE Expert Control", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Esci da SPE Expert Control", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: en ? "Quit SPE Expert Control" : "Esci da SPE Expert Control", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
+
+        main.addItem(choiceMenu(en ? "Model" : "Modello", [["auto", autoTitle]] + models,
+                                current: model, action: #selector(pickModel(_:))))
+        main.addItem(choiceMenu(en ? "Language" : "Lingua", [["it", "Italiano"], ["en", "English"]],
+                                current: lang, action: #selector(pickLang(_:))))
 
         let winItem = NSMenuItem()
         main.addItem(winItem)
-        let winMenu = NSMenu(title: "Finestra")
-        winMenu.addItem(withTitle: "Contrai", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        winMenu.addItem(withTitle: "Chiudi", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let winMenu = NSMenu(title: en ? "Window" : "Finestra")
+        winMenu.addItem(withTitle: en ? "Minimize" : "Contrai", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        winMenu.addItem(withTitle: en ? "Close" : "Chiudi", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         winItem.submenu = winMenu
         NSApp.mainMenu = main
     }

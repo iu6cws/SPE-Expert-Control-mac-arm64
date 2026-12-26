@@ -1,0 +1,33 @@
+SPE EXPERT CONTROL 1.2.0 - Windows 10 / 11 (64 bit)
+
+ITALIANO
+Non serve installare: copia "SPE Expert Control.exe" dove vuoi e aprilo.
+Se Windows mostra "PC protetto da Windows", premi "Ulteriori informazioni" e
+poi "Esegui comunque": il programma non ha una firma digitale a pagamento.
+Serve WebView2 di Microsoft, di solito gia' presente. Se manca, il programma
+propone di scaricarlo.
+1. Collega la porta USB dell'amplificatore al PC. Se in Gestione dispositivi
+   non compare una porta COM, installa il driver del convertitore USB-seriale.
+2. Scegli la porta COM (le USB sono in cima all'elenco) e premi Connetti.
+3. Baud predefinito 115200. Se non risponde prova 57600 o 9600.
+4. Chiudi Term/KTerm e gli altri programmi che usano la stessa porta.
+Il tasto OFF va tenuto premuto 1 secondo. Lingua e modello si scelgono nella
+barra in alto. Il modello 1K-FA e' solo grafica.
+
+ENGLISH
+No installation: copy "SPE Expert Control.exe" anywhere and open it.
+If Windows shows "Windows protected your PC", choose "More info", then
+"Run anyway": the program has no paid digital signature.
+Microsoft WebView2 is required and usually already present. If it is missing,
+the program offers to open the download page.
+1. Connect the amplifier's USB port to the PC. If no COM port appears in Device
+   Manager, install the driver of the USB-serial converter.
+2. Choose the COM port (USB ports come first) and press Connect.
+3. Default speed is 115200 baud. If there is no answer, try 57600 or 9600.
+4. Close Term/KTerm and any other program using the same port.
+Hold OFF for 1 second to switch off. Language and model are in the top bar.
+The 1K-FA model is graphics only.
+
+Impostazioni / Settings: %LOCALAPPDATA%\SPE Expert Control
+(c) 2026 IU6CWS - PolyForm Noncommercial 1.0.0
+SPE and Expert are trademarks of their owner. Unofficial, independent project.

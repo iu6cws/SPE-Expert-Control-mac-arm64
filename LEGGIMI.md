@@ -18,7 +18,10 @@ Pannello di controllo per SPE Expert 1.3K-FA / 1.5K-FA (Taurus) / 2K-FA via port
 - Se l'amplificatore non invia la copia del display, l'app ripiega su un display ricostruito dalla
   stringa di stato (in quel caso la casella CAT resta vuota).
 - I simboli grafici che non conosco appaiono come un puntino; il logo di standby è sostituito dalla
-  scritta EXPERT.
+  sigla SPE nel carattere del display.
+- Menu **Modello**: Automatico (riconosce l'amplificatore collegato) oppure 1.0K-TAURUS, 1.5K-TAURUS, 2K-FA,
+  1.5K-FA, 1.3K-FA, 1K-FA. Cambia scritte e colori del pannello. Il 1K-FA è solo grafica: usa un altro protocollo.
+- Menu **Lingua**: italiano o inglese. Le scelte restano memorizzate.
 - Chiudi il programma Term/KTerm o altri software che usano la stessa porta.
 
 ## Senza compilare
